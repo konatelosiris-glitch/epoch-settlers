@@ -549,6 +549,8 @@ function findWork(s) {
   s.targetY = Math.max(0, Math.min(GRID-1, s.y + (Math.random()-0.5)*3));
   s.job = 'idle';
 }
+// Short-lived particles get their own geometry/material; free them on removal or GPU buffers pile up (~700 per 5 min of weather).
+function disposeMesh(m) { m.geometry.dispose(); m.material.dispose(); }
 function spawnParticle(x, y, color) {
   const p = new THREE.Mesh(new THREE.SphereGeometry(0.06, 4, 3), new THREE.MeshBasicMaterial({ color }));
   p.position.set(x*TILE, 0.5, y*TILE);
@@ -564,7 +566,7 @@ function plantTree(x, y) {
 }
 function updateWeatherParticles() {
   if (weather === 'clear') {
-    weatherParticles.forEach(p => weatherGroup.remove(p.mesh));
+    weatherParticles.forEach(p => { weatherGroup.remove(p.mesh); disposeMesh(p.mesh); });
     weatherParticles = [];
     return;
   }
@@ -581,6 +583,7 @@ function updateWeatherParticles() {
     if (weather === 'snow') wp.mesh.position.x += Math.sin(animTime + wp.mesh.position.z) * 0.012;
     if (wp.mesh.position.y < 0) {
       weatherGroup.remove(wp.mesh);
+      disposeMesh(wp.mesh);
       return false;
     }
     return true;
@@ -663,6 +666,7 @@ function updateSettlers() {
     p.vy -= 0.05;
     if (p.life <= 0) {
       particleGroup.remove(p.mesh);
+      disposeMesh(p.mesh);
       return false;
     }
     return true;
