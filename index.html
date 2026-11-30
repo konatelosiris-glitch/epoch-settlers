@@ -939,10 +939,12 @@ function saveGame(slot, silent = false) {
     trees: trees.map(t => ({ x: t.x, y: t.y, age: t.age, a0: t.a0, type: t.type, planted: t.planted })),
     rocks: rocks.map(r => ({ x: r.x, y: r.y, r: r.r }))
   };
-  localStorage.setItem('epochSave' + slot, JSON.stringify(data));
-  if (silent) return;
+  try { localStorage.setItem('epochSave' + slot, JSON.stringify(data)); }
+  catch (e) { log('Uloženie zlyhalo – úložisko prehliadača je plné alebo nedostupné'); return false; } // e.g. QuotaExceededError: was uncaught, no feedback
+  if (silent) return true;
   log('Uložené do slotu ' + slot);
   playSound(600, 0.15);
+  return true;
 }
 function loadGame(slot) {
   const raw = localStorage.getItem('epochSave' + slot);
@@ -950,7 +952,11 @@ function loadGame(slot) {
   if (!raw) { log(slot === 'Auto' ? 'Automatické uloženie je prázdne' : 'Slot ' + slot + ' je prázdny'); return; }
   try {
     const data = JSON.parse(raw);
-    resources = data.resources;
+    // Validate before touching game state: a corrupt/foreign save (e.g. {}, [], unknown building type)
+    // used to wipe buildings and leave resources undefined, crashing the game loop every second.
+    if (!data || typeof data !== 'object' || Array.isArray(data) || !data.resources || typeof data.resources !== 'object') throw new Error('bad save');
+    if (data.buildings && (!Array.isArray(data.buildings) || data.buildings.some(b => !b || !buildingTypes[b.type] || !(b.x >= 0 && b.x < GRID && b.y >= 0 && b.y < GRID)))) throw new Error('bad save');
+    resources = Object.assign({}, resources, data.resources);
     buildings = data.buildings || [];
     roadTiles = new Set(data.roadTiles || []);
     riverTiles = new Set(data.riverTiles || []);
@@ -1205,7 +1211,7 @@ setInterval(() => {
   updateMinimap();
   updateUI();
 }, 1000);
-setInterval(() => { saveGame('Auto', true); log('Automaticky uložené'); }, 120000); // own slot, never overwrites manual slot 1
+setInterval(() => { if (saveGame('Auto', true)) log('Automaticky uložené'); }, 120000); // own slot, never overwrites manual slot 1
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
