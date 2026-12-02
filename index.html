@@ -1012,6 +1012,7 @@ document.getElementById('btn-trade').onclick = () => {
   const tm = document.getElementById('trade-menu');
   tm.style.display = tm.style.display === 'none' ? 'flex' : 'none';
   if (tm.style.display === 'flex') { updateTradeMenu(); revealInPanel(tm); }
+  else document.getElementById('bottom-ui').scrollTop = 0; // closing: return the panel to the top (it was left scrolled down)
 };
 function setMode(m) {
   if (m === 'center') {
@@ -1193,7 +1194,7 @@ setInterval(() => {
   if (resources.water >= waterNeed) resources.water -= waterNeed;
   else resources.happiness -= 0.4;
   if (resources.bread > 0 && resources.happiness < 90) {
-    resources.bread -= 0.3;
+    resources.bread = Math.max(0, resources.bread - 0.3); // never below 0 (HUD showed -1 when the bakery stalled)
     resources.happiness += 0.3;
   }
   const wt = weatherTypes[weather];
