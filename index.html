@@ -910,6 +910,16 @@ function showUpgradeMenu(building) {
     }
   };
   menu.appendChild(btn);
+  revealInPanel(menu);
+}
+// The bottom panel is height-limited and scrolls (phones: 32vh); menus opened below the build menu (upgrade, trade)
+// were outside the visible part, so tapping 💰/the townhall seemed to do nothing. Scroll the panel to show the menu.
+function revealInPanel(el) {
+  const ui = document.getElementById('bottom-ui');
+  const r = el.getBoundingClientRect(), u = ui.getBoundingClientRect();
+  const bottom = Math.min(u.bottom, window.innerHeight);
+  if (r.bottom > bottom) ui.scrollTop += Math.min(r.bottom - bottom + 4, r.top - u.top);
+  else if (r.top < u.top) ui.scrollTop -= u.top - r.top;
 }
 function updateTradeMenu() {
   const menu = document.getElementById('trade-menu');
@@ -1001,7 +1011,7 @@ document.getElementById('btn-loadauto').onclick = () => loadGame('Auto');
 document.getElementById('btn-trade').onclick = () => {
   const tm = document.getElementById('trade-menu');
   tm.style.display = tm.style.display === 'none' ? 'flex' : 'none';
-  if (tm.style.display === 'flex') updateTradeMenu();
+  if (tm.style.display === 'flex') { updateTradeMenu(); revealInPanel(tm); }
 };
 function setMode(m) {
   if (m === 'center') {
