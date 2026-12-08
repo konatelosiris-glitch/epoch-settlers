@@ -904,7 +904,10 @@ function showUpgradeMenu(building) {
       log('Radnica vylepšená na úroveň ' + building.level + '!');
       playSound(660, 0.2);
       updateUI();
-      menu.style.display = 'none';
+      // Hiding the menu right away shrinks the bottom panel and slides a build button under the finger, so the 2nd tap
+      // of a double tap selected e.g. Lesník/Kostol. Disable the button (it swallows that tap) and close the menu a moment later.
+      btn.disabled = true;
+      setTimeout(() => { if (menu.contains(btn)) menu.style.display = 'none'; }, 400);
     } else {
       log('Nedostatok zdrojov na upgrade');
     }
