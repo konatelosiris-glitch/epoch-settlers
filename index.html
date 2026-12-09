@@ -363,7 +363,7 @@ function makeTreeMesh(t) {
   if (t.planted) {
     trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.4, 4), new THREE.MeshLambertMaterial({ color: 0x5d4037 }));
     leaves = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.4, 5), new THREE.MeshLambertMaterial({ color: 0x4caf50 }));
-    trunk.position.set(t.x*TILE, baseY + 0.25, t.y*TILE);
+    trunk.position.set(t.x*TILE, baseY + 0.2, t.y*TILE); // half the 0.4 trunk height: bottom on the ground (0.25 floated, 0.2 when grown x4)
     leaves.position.set(t.x*TILE, baseY + 0.55, t.y*TILE);
   } else {
     const type = TREE_TYPES[t.type] || TREE_TYPES.dub, a = t.a0 || t.age;
