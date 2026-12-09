@@ -970,7 +970,9 @@ function saveGame(slot, silent = false) {
   return true;
 }
 function loadGame(slot) {
-  const raw = localStorage.getItem('epochSave' + slot);
+  let raw;
+  try { raw = localStorage.getItem('epochSave' + slot); } // throws SecurityError when the browser blocks site data: was an uncaught error, no feedback
+  catch (e) { log('Načítanie zlyhalo – úložisko prehliadača je nedostupné'); return; }
   const slotName = slot === 'Auto' ? 'z automatického uloženia' : 'zo slotu ' + slot;
   if (!raw) { log(slot === 'Auto' ? 'Automatické uloženie je prázdne' : 'Slot ' + slot + ' je prázdny'); return; }
   try {
