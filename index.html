@@ -1199,6 +1199,7 @@ setInterval(() => {
   });
   const foodNeed = resources.pop * 0.04;
   const waterNeed = resources.pop * 0.02;
+  const wellSupplied = resources.food >= foodNeed && resources.water >= waterNeed;
   if (resources.food >= foodNeed) resources.food -= foodNeed;
   else resources.happiness -= 0.5;
   if (resources.water >= waterNeed) resources.water -= waterNeed;
@@ -1209,7 +1210,15 @@ setInterval(() => {
   }
   const wt = weatherTypes[weather];
   resources.water += wt.water;
-  resources.happiness += wt.happiness;
+  // Until the first bakery is built, bread cannot restore happiness: weather alone must not drive well-supplied settlers away.
+  if (wellSupplied && !buildings.some(b => b.type === 'bakery')) {
+    if (resources.happiness < 35) resources.happiness = 35; // older unhappy saves stop losing settlers immediately
+    else if (resources.happiness < 50) resources.happiness = Math.min(50, resources.happiness + 0.3);
+    else if (wt.happiness < 0) resources.happiness = Math.max(50, resources.happiness + wt.happiness * 0.5);
+    else if (resources.happiness < 70) resources.happiness = Math.min(70, resources.happiness + 0.2);
+  } else {
+    resources.happiness += wt.happiness;
+  }
   if ((weather === 'rain' || weather === 'storm') && Math.random() > 0.6) playSound(800 + Math.random()*200, 0.05, 'sine');
   if (weather === 'storm' && Math.random() > 0.85) playSound(80, 0.3, 'sawtooth');
   weatherTimer++;
