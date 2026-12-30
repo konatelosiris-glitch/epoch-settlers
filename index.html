@@ -75,6 +75,22 @@ body { font-family: system-ui, -apple-system, sans-serif; background: #0a0a1a; c
 #canvas-container canvas { display: block; width: 100% !important; height: 100% !important; }
 #minimap { width: 80px !important; height: 80px !important; }
 #feedback { position: absolute; pointer-events: none; font-size: 16px; font-weight: bold; color: #ffeb3b; text-shadow: 1px 1px 2px #000; z-index: 20; }
+#resume-overlay, #resume-shield {
+  position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(10,10,26,0.72); pointer-events: auto;
+}
+#resume-dialog {
+  width: 100%; max-width: 360px; max-height: 100%; overflow-y: auto;
+  background: rgba(22,33,62,0.98); border: 1px solid #e94560; border-radius: 8px;
+  padding: 20px 16px; text-align: center; font-size: 14px; line-height: 1.5;
+}
+#resume-dialog h2 { color: #ffd166; font-size: 22px; margin-bottom: 12px; }
+#resume-dialog p { margin: 4px 0; }
+#resume-dialog .resume-note { color: #cfd8dc; font-size: 12px; margin-top: 12px; }
+#resume-actions { display: flex; gap: 8px; margin-top: 18px; }
+#resume-actions button { min-height: 44px; font-size: 15px; cursor: pointer; }
+#resume-actions button:focus-visible { outline: 2px solid #ffd166; outline-offset: 2px; }
+#resume-actions [hidden] { display: none; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -958,11 +974,13 @@ function updateTradeMenu() {
   });
 }
 function saveGame(slot, silent = false) {
+  if (resumePending && (slot === 'Auto' || slot === 'Hidden')) return false; // never overwrite the offered save before the player decides
   const data = {
     resources, buildings, roadTiles: [...roadTiles], riverTiles: [...riverTiles],
     terrainHeights, seed, era, stats, weather, dayTime, quests,
     trees: trees.map(t => ({ x: t.x, y: t.y, age: t.age, a0: t.a0, type: t.type, planted: t.planted })),
-    rocks: rocks.map(r => ({ x: r.x, y: r.y, r: r.r }))
+    rocks: rocks.map(r => ({ x: r.x, y: r.y, r: r.r })),
+    savedAt: Date.now() // optional: older saves do not have a timestamp
   };
   try { localStorage.setItem('epochSave' + slot, JSON.stringify(data)); }
   catch (e) { log('Uloženie zlyhalo – úložisko prehliadača je plné alebo nedostupné'); return false; } // e.g. QuotaExceededError: was uncaught, no feedback
@@ -971,11 +989,11 @@ function saveGame(slot, silent = false) {
   playSound(600, 0.15);
   return true;
 }
-function loadGame(slot) {
+function loadGame(slot, offeredRaw) {
   let raw;
-  try { raw = localStorage.getItem('epochSave' + slot); } // throws SecurityError when the browser blocks site data: was an uncaught error, no feedback
+  try { raw = offeredRaw !== undefined ? offeredRaw : localStorage.getItem('epochSave' + slot); } // throws SecurityError when the browser blocks site data: was an uncaught error, no feedback
   catch (e) { log('Načítanie zlyhalo – úložisko prehliadača je nedostupné'); return; }
-  const slotName = slot === 'Auto' ? 'z automatického uloženia' : 'zo slotu ' + slot;
+  const slotName = (slot === 'Auto' || slot === 'Hidden') ? 'z automatického uloženia' : 'zo slotu ' + slot;
   if (!raw) { log(slot === 'Auto' ? 'Automatické uloženie je prázdne' : 'Slot ' + slot + ' je prázdny'); return; }
   try {
     const data = JSON.parse(raw);
@@ -1011,13 +1029,173 @@ function loadGame(slot) {
     updateUI();
     log('Načítané ' + slotName);
     playSound(500, 0.15);
-  } catch(e) { log('Chyba načítania'); }
+    return true;
+  } catch(e) { log('Chyba načítania'); return false; }
 }
 document.getElementById('btn-save1').onclick = () => saveGame(1);
 document.getElementById('btn-load1').onclick = () => loadGame(1);
 document.getElementById('btn-save2').onclick = () => saveGame(2);
 document.getElementById('btn-load2').onclick = () => loadGame(2);
 document.getElementById('btn-loadauto').onclick = () => loadGame('Auto');
+let resumePending = false;
+let resumeInitialized = false;
+let resumeActive = false;
+
+function inspectAutoSave(raw) {
+  try {
+    const d = JSON.parse(raw);
+    const obj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+    const tile = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < GRID && y >= 0 && y < GRID;
+    if (!obj(d) || !obj(d.resources)) return { status: 'corrupt' };
+    if (d.terrainHeights && (!Array.isArray(d.terrainHeights) || d.terrainHeights.length !== GRID || d.terrainHeights.some(r => !Array.isArray(r) || r.length !== GRID))) return { status: 'otherSize' };
+    if (d.terrainHeights && d.terrainHeights.some(r => r.some(h => typeof h !== 'number' || !Number.isFinite(h)))) return { status: 'corrupt' };
+    if (Object.values(d.resources).some(v => typeof v !== 'number' || !Number.isFinite(v))) return { status: 'corrupt' };
+    if (d.buildings != null && (!Array.isArray(d.buildings) || d.buildings.some(b => !obj(b) || typeof b.type !== 'string' || !Object.prototype.hasOwnProperty.call(buildingTypes, b.type) || !tile(b.x, b.y)))) return { status: 'corrupt' };
+    for (const list of [d.roadTiles, d.riverTiles]) {
+      if (list != null && (!Array.isArray(list) || list.some(k => {
+        if (typeof k !== 'string') return true;
+        const xy = k.split(',');
+        return xy.length !== 2 || !tile(Number(xy[0]), Number(xy[1]));
+      }))) return { status: 'corrupt' };
+    }
+    for (const list of [d.trees, d.rocks]) {
+      if (Array.isArray(list) && list.some(t => !obj(t) || !tile(t.x, t.y))) return { status: 'corrupt' };
+    }
+    if (d.rocks != null && !Array.isArray(d.rocks)) return { status: 'corrupt' };
+    if (d.era != null && (!Number.isInteger(d.era) || d.era < 0 || d.era >= eras.length)) return { status: 'corrupt' };
+    if (d.weather && (typeof d.weather !== 'string' || !Object.prototype.hasOwnProperty.call(weatherTypes, d.weather))) return { status: 'corrupt' };
+    if (d.stats != null && !obj(d.stats)) return { status: 'corrupt' };
+    if (d.quests != null && (!Array.isArray(d.quests) || d.quests.some(q => !obj(q)))) return { status: 'corrupt' };
+    const time = typeof d.savedAt === 'number' && Number.isFinite(d.savedAt) && d.savedAt > 0 && d.savedAt < 8640000000000000 ? d.savedAt : 0;
+    return { status: 'ok', data: d, time, raw };
+  } catch (e) { return { status: 'corrupt' }; }
+}
+
+function findAutoSave() {
+  const found = [];
+  for (const slot of ['Auto', 'Hidden']) {
+    const raw = localStorage.getItem('epochSave' + slot);
+    if (raw !== null) found.push({ ...inspectAutoSave(raw), slot });
+  }
+  let best = null;
+  for (const f of found) if (f.status === 'ok' && (!best || f.time >= best.time)) best = f;
+  return { found, best };
+}
+
+document.getElementById('btn-loadauto').onclick = () => {
+  // Include the separate autosave written when the page was hidden.
+  try {
+    if (localStorage.getItem('epochSaveHidden') !== null) {
+      const { best } = findAutoSave();
+      if (best) { loadGame(best.slot, best.raw); return; }
+    }
+  } catch (e) { /* loadGame shows the existing storage error */ }
+  loadGame('Auto');
+};
+
+function saveHiddenGame() {
+  if (!resumeInitialized || resumePending || !resumeActive) return;
+  saveGame('Hidden', true);
+}
+function markResumeActive() { if (resumeInitialized && !resumePending) resumeActive = true; }
+window.addEventListener('pointerdown', markResumeActive, true);
+window.addEventListener('keydown', markResumeActive, true);
+
+function offerAutoSave() {
+  let result;
+  try { result = findAutoSave(); }
+  catch (e) {
+    log('Úložisko prehliadača je nedostupné – hru nemožno uložiť ani načítať');
+    return;
+  }
+  const { found, best } = result;
+  if (!found.length) return;
+  resumePending = true;
+  const overlay = document.createElement('div');
+  overlay.id = 'resume-overlay';
+  overlay.innerHTML = '<div id="resume-dialog" role="dialog" aria-modal="true" aria-labelledby="resume-title" aria-describedby="resume-details">' +
+    '<h2 id="resume-title">Pokračovať v hre?</h2><div id="resume-details"></div>' +
+    '<p class="resume-note" id="resume-note"></p>' +
+    '<div id="resume-actions"><button type="button" class="save-btn" id="resume-continue">Pokračovať</button>' +
+    '<button type="button" class="mode-btn" id="resume-new">Nová hra</button></div></div>';
+  document.body.appendChild(overlay);
+  const details = overlay.querySelector('#resume-details');
+  const addLine = text => { const el = document.createElement('p'); el.textContent = text; details.appendChild(el); };
+  if (found.some(f => f.status === 'corrupt')) addLine('Automatické uloženie je poškodené a nemožno ho načítať.');
+  if (found.some(f => f.status === 'otherSize')) addLine('Automatické uloženie nemožno načítať – bolo uložené s inou veľkosťou mapy (mobil/počítač).');
+  if (best) {
+    if (found.some(f => f.status !== 'ok')) addLine('Je dostupné ďalšie automatické uloženie:');
+    addLine('Éra: ' + eras[best.data.era || 0]);
+    if (best.time) {
+      const date = new Date(best.time);
+      addLine('Uložené: ' + date.toLocaleString('sk-SK', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+    } else addLine('Uložené: čas nie je dostupný (staršie uloženie)');
+  }
+  overlay.querySelector('#resume-note').textContent = 'Nová hra nahradí automatické uloženie. Ručné uloženia v slotoch 1 a 2 zostanú zachované.';
+  const ui = document.getElementById('ui');
+  ui.inert = true;
+  controls.enabled = false;
+  const cont = overlay.querySelector('#resume-continue');
+  const fresh = overlay.querySelector('#resume-new');
+  cont.hidden = !best;
+
+  function close() {
+    resumePending = false;
+    ui.inert = false;
+    controls.enabled = true;
+    // Absorb a possible second tap of a double click/tap so it does not build on the map.
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    overlay.querySelector('#resume-dialog').remove();
+    overlay.style.background = 'transparent';
+    overlay.id = 'resume-shield';
+    // The overlay itself remains for a moment; use pointer blocking without hiding the game.
+    setTimeout(() => overlay.remove(), 400);
+  }
+  // Prevent overlay events from reaching anything else.
+  overlay.addEventListener('keydown', e => {
+    if (e.key === 'Tab') {
+      const bs = [cont, fresh].filter(b => b.isConnected && !b.hidden);
+      const i = bs.indexOf(document.activeElement);
+      e.preventDefault();
+      if (bs.length) bs[(i + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus();
+    }
+  });
+  cont.onclick = () => {
+    if (!resumePending || !best) return;
+    resumePending = false;
+    if (loadGame(best.slot, best.raw)) {
+      resumeActive = true;
+      updateMinimap();
+      close();
+    } else {
+      resumePending = true;
+      addLine('Uloženú hru sa nepodarilo načítať.');
+      cont.hidden = true;
+      fresh.focus();
+    }
+  };
+  fresh.onclick = () => {
+    if (!resumePending) return;
+    resumePending = false;
+    resumeActive = true;
+    // The player explicitly discarded the automatic game. Manual slots are never touched.
+    let cleared = true;
+    try {
+      localStorage.removeItem('epochSaveHidden');
+      localStorage.removeItem('epochSaveAuto');
+    } catch (e) { cleared = false; }
+    const saved = saveGame('Auto', true);
+    close();
+    updateMinimap();
+    if (saved && cleared) log('Nová hra začala');
+    else log('Nová hra začala – automatické uloženie sa nepodarilo');
+  };
+  (best ? cont : fresh).focus({ preventScroll: true });
+}
+
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveHiddenGame(); });
+window.addEventListener('pagehide', saveHiddenGame);
+
 document.getElementById('btn-trade').onclick = () => {
   const tm = document.getElementById('trade-menu');
   tm.style.display = tm.style.display === 'none' ? 'flex' : 'none';
@@ -1059,6 +1237,7 @@ window.addEventListener('pointerup', (e) => {
   handleCanvasTap(e);
 });
 function handleCanvasTap(e) {
+  if (resumePending) return;
   const rect = renderer.domElement.getBoundingClientRect();
   mouse.x = (e.clientX - rect.left) / rect.width * 2 - 1;
   mouse.y = -(e.clientY - rect.top) / rect.height * 2 + 1;
@@ -1142,8 +1321,10 @@ function animate() {
   requestAnimationFrame(animate);
   animTime += 0.016;
   updateWeatherParticles();
-  updateSettlers();
-  updateAnimals();
+  if (!resumePending) {
+    updateSettlers();
+    updateAnimals();
+  }
   const sunAngle = (dayTime / 120) * Math.PI * 2;
   sun.position.set(Math.cos(sunAngle) * 20, Math.sin(sunAngle) * 15 + 5, Math.sin(sunAngle) * 10);
   buildingGroup.children.forEach(group => {
@@ -1165,6 +1346,7 @@ function animate() {
   renderer.render(scene, camera);
 }
 setInterval(() => {
+  if (resumePending) return;
   stats.time++;
   buildings.forEach(b => {
     const bt = buildingTypes[b.type];
@@ -1251,7 +1433,7 @@ setInterval(() => {
   updateMinimap();
   updateUI();
 }, 1000);
-setInterval(() => { if (saveGame('Auto', true)) log('Automaticky uložené'); }, 120000); // own slot, never overwrites manual slot 1
+setInterval(() => { if (!resumePending && saveGame('Auto', true)) { resumeActive = true; log('Automaticky uložené'); } }, 120000); // own slot, never overwrites manual slot 1
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -1265,6 +1447,8 @@ spawnAnimals();
 updateBuildMenu();
 updateUI();
 updateMinimap();
+offerAutoSave();
+resumeInitialized = true;
 animate();
 </script>
 </body>
