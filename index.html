@@ -261,7 +261,30 @@ camera.position.set(GRID*TILE/2, 20, GRID*TILE/2 + 12);
 camera.lookAt(GRID*TILE/2, 0, GRID*TILE/2);
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(1);
+// Ostrejší obraz na mobiloch s vysokým DPR; pri poklese FPS sa rozlíšenie zníži.
+renderer.setPixelRatio(isMobile ? Math.min(window.devicePixelRatio || 1, 1.5) : 1);
+let resolutionStart = 0, resolutionLast = 0, resolutionFrames = 0, resolutionLow = 0;
+function updateRenderResolution() {
+  if (renderer.getPixelRatio() <= 1) return;
+  const now = performance.now();
+  if (document.hidden || !resolutionStart || now - resolutionLast > 2000) {
+    resolutionStart = now; resolutionLast = now; resolutionFrames = 0; resolutionLow = 0;
+    return;
+  }
+  resolutionLast = now;
+  resolutionFrames++;
+  const elapsed = now - resolutionStart;
+  if (elapsed < 3000) return;
+  const fps = resolutionFrames * 1000 / elapsed;
+  resolutionLow = fps < 45 ? resolutionLow + 1 : 0;
+  // Znižovať postupne a počas hrania už nezvyšovať, aby sa rozlíšenie nemenílo tam a späť.
+  if (resolutionLow >= 2) {
+    const current = renderer.getPixelRatio();
+    renderer.setPixelRatio(current > 1.25 ? 1.25 : 1);
+    resolutionLow = 0;
+  }
+  resolutionStart = now; resolutionFrames = 0;
+}
 renderer.setClearColor(0x64b5f6);
 document.getElementById('canvas-container').appendChild(renderer.domElement);
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -1366,6 +1389,7 @@ function handleCanvasTap(e) {
 }
 function animate() {
   requestAnimationFrame(animate);
+  updateRenderResolution();
   animTime += 0.016;
   updateWeatherParticles();
   if (!resumePending) {
