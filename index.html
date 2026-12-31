@@ -97,22 +97,7 @@ body { font-family: system-ui, -apple-system, sans-serif; background: #0a0a1a; c
 </head>
 <body>
 <div id="ui">
-  <div id="top-bar">
-    <div class="resource">🍞 <span id="res-food">200</span></div>
-    <div class="resource">🥖 <span id="res-bread">0</span></div>
-    <div class="resource">🪵 <span id="res-wood">150</span></div>
-    <div class="resource">🪵 <span id="res-planks">0</span></div>
-    <div class="resource">🪨 <span id="res-stone">100</span></div>
-    <div class="resource">🔨 <span id="res-tools">0</span></div>
-    <div class="resource">💧 <span id="res-water">50</span></div>
-    <div class="resource">⚫ <span id="res-coal">0</span></div>
-    <div class="resource">⚙️ <span id="res-iron">0</span></div>
-    <div class="resource">👥 <span id="res-pop">12</span></div>
-    <div class="resource">😊 <span id="res-happiness">70</span></div>
-    <div class="resource">🙏 <span id="res-belief">70</span></div>
-    <div class="resource">🔬 <span id="res-science">0</span></div>
-    <div class="resource">💰 <span id="res-gold">0</span></div>
-  </div>
+  <div id="top-bar"></div>
   <canvas id="minimap"></canvas>
   <div id="quest-panel"><b>Úlohy</b><div id="quest-list"></div></div>
   <div id="info-panel"></div>
@@ -159,10 +144,36 @@ function nextEraText() {
   return 'Ďalšia éra (' + eras[era + 1] + '): ' + Object.entries(ERA_REQS[era]).map(([k, v]) => {
     const have = resources[k] || 0, met = have > v;
     // Rule is have > v; shown target is v+1, so round up when met (300.4 -> 301/301 ✅, not 300/301 ✅).
-    return REQ_ICONS[k] + ' ' + (met ? Math.ceil(have) : Math.floor(have)) + '/' + (v + 1) + (met ? ' ✅' : ' ❌');
+    return (REQ_ICONS[k] || (RESOURCE_DEFS[k] && RESOURCE_DEFS[k].icon)) + ' ' + (met ? Math.ceil(have) : Math.floor(have)) + '/' + (v + 1) + (met ? ' ✅' : ' ❌');
   }).join('  ');
 }
-let resources = { food: 200, bread: 0, wood: 150, planks: 0, stone: 100, tools: 0, water: 50, coal: 0, iron: 0, pop: 12, happiness: 70, belief: 70, science: 0, gold: 0 };
+// Register surovín (poradie = poradie v HUD). Novú surovinu stačí pridať sem;
+// budovy ju potom môžu používať v cost, prod a consume.
+// Voliteľné era: v HUD sa zobrazí až od tejto éry.
+const RESOURCE_DEFS = {
+  food: { icon: '🍞', start: 200, missing: 'jedla' },
+  bread: { icon: '🥖', start: 0, missing: 'chleba' },
+  wood: { icon: '🪵', start: 150, missing: 'dreva' },
+  planks: { icon: '🪵', start: 0, missing: 'dosák' },
+  stone: { icon: '🪨', start: 100, missing: 'kameňa' },
+  tools: { icon: '🔨', start: 0, missing: 'nástrojov' },
+  water: { icon: '💧', start: 50, missing: 'vody' },
+  coal: { icon: '⚫', start: 0, missing: 'uhlia' },
+  iron: { icon: '⚙️', start: 0, missing: 'železa' },
+  pop: { icon: '👥', start: 12, missing: 'obyvateľov' },
+  happiness: { icon: '😊', start: 70, missing: 'spokojnosti' },
+  belief: { icon: '🙏', start: 70, missing: 'viery' },
+  science: { icon: '🔬', start: 0, missing: 'vedy' },
+  gold: { icon: '💰', start: 0, missing: 'zlata' },
+};
+// Pôvodné suroviny: pri načítaní starších uložení zachovať doterajšie dopĺňanie chýbajúcich hodnôt.
+const ORIGINAL_RESOURCES = ['food','bread','wood','planks','stone','tools','water','coal','iron','pop','happiness','belief','science','gold'];
+let resources = Object.fromEntries(Object.entries(RESOURCE_DEFS).map(([k, d]) => [k, d.start]));
+
+// Drevo a kameň zostávajú v zobrazení cien ako prvé.
+function costResourceKeys() {
+  return ['wood', 'stone', ...Object.keys(RESOURCE_DEFS).filter(k => k !== 'wood' && k !== 'stone')];
+}
 let stats = { produced: 0, maxPop: 12, time: 0 };
 let terrainHeights = Array.from({length: GRID}, () => Array(GRID).fill(0));
 let buildings = [];
@@ -852,9 +863,20 @@ function tryAutoRoad(x, y) {
   }
 }
 function updateUI() {
-  ['food','bread','wood','planks','stone','tools','water','coal','iron','pop','happiness','belief','science','gold'].forEach(k => {
-    const el = document.getElementById('res-' + k);
-    if (el) el.textContent = Math.floor(resources[k] || 0);
+  const bar = document.getElementById('top-bar');
+  Object.entries(RESOURCE_DEFS).forEach(([k, d]) => {
+    let el = document.getElementById('res-' + k);
+    if (!el) {
+      const div = document.createElement('div');
+      div.className = 'resource';
+      el = document.createElement('span');
+      el.id = 'res-' + k;
+      div.appendChild(document.createTextNode(d.icon + ' '));
+      div.appendChild(el);
+      bar.appendChild(div);
+    }
+    el.textContent = Math.floor(resources[k] || 0);
+    if (d.era !== undefined) el.parentElement.style.display = era >= d.era || (resources[k] || 0) > 0 ? '' : 'none';
   });
   document.getElementById('era').textContent = 'Éra: ' + eras[era] + ' | ' + weatherTypes[weather].icon + ' ' + weatherTypes[weather].name;
   document.getElementById('next-era').textContent = nextEraText();
@@ -864,13 +886,32 @@ function updateUI() {
 }
 function log(msg) { document.getElementById('log').textContent = msg; }
 function costText(cost) {
-  return (cost.wood ? cost.wood + '🪵' : '') + (cost.wood && cost.stone ? ' ' : '') + (cost.stone ? cost.stone + '🪨' : '');
+  return costResourceKeys().filter(k => cost[k]).map(k => cost[k] + RESOURCE_DEFS[k].icon).join(' ');
+}
+// Drevo a kameň sa kontrolujú vždy, ako predtým; ostatné suroviny iba vtedy, keď ich stavba vyžaduje.
+function requiredCostKeys(cost) {
+  return costResourceKeys().filter(k => k === 'wood' || k === 'stone' || cost[k]);
+}
+function availableForCost(k) {
+  return k === 'wood' || k === 'stone' ? resources[k] : (resources[k] || 0);
+}
+function canPayCost(cost) {
+  const known = Object.entries(cost).every(([k, v]) => !v || Object.prototype.hasOwnProperty.call(RESOURCE_DEFS, k));
+  return known && requiredCostKeys(cost).every(k => availableForCost(k) >= (cost[k]||0));
+}
+function payCost(cost) {
+  requiredCostKeys(cost).forEach(k => { resources[k] = availableForCost(k) - (cost[k]||0); });
 }
 // Human-readable list of what is missing to pay `cost`, or '' if affordable.
 function missingText(cost) {
   const miss = [];
-  if (resources.wood < (cost.wood||0)) miss.push(Math.ceil((cost.wood||0) - resources.wood) + ' dreva');
-  if (resources.stone < (cost.stone||0)) miss.push(Math.ceil((cost.stone||0) - resources.stone) + ' kameňa');
+  requiredCostKeys(cost).forEach(k => {
+    const have = availableForCost(k);
+    if (have < (cost[k]||0)) miss.push(Math.ceil((cost[k]||0) - have) + ' ' + RESOURCE_DEFS[k].missing);
+  });
+  Object.entries(cost).forEach(([k, v]) => {
+    if (v && !Object.prototype.hasOwnProperty.call(RESOURCE_DEFS, k)) miss.push(Math.ceil(v) + ' ' + k);
+  });
   return miss.length ? 'Chýba: ' + miss.join(', ') : '';
 }
 function updateBuildMenu() {
@@ -1005,6 +1046,12 @@ function loadGame(slot, offeredRaw) {
     // used to half-load: terrain cut off, floating trees, settlers lost and uncaught errors every frame.
     if (data.terrainHeights && (!Array.isArray(data.terrainHeights) || data.terrainHeights.length !== GRID || data.terrainHeights.some(r => !Array.isArray(r) || r.length !== GRID))) { log('Túto hru nemožno načítať – bola uložená s inou veľkosťou mapy (mobil/počítač)'); return; }
     resources = Object.assign({}, resources, data.resources);
+    // Staršie uloženia nemajú suroviny z neskorších ér.
+    Object.entries(RESOURCE_DEFS).forEach(([k, d]) => {
+      if (!Object.prototype.hasOwnProperty.call(data.resources, k) || data.resources[k] == null) {
+        if (!ORIGINAL_RESOURCES.includes(k) || resources[k] === undefined) resources[k] = d.start;
+      }
+    });
     buildings = data.buildings || [];
     roadTiles = new Set(data.roadTiles || []);
     riverTiles = new Set(data.riverTiles || []);
@@ -1300,8 +1347,8 @@ function handleCanvasTap(e) {
         const bt = buildingTypes[selectedBuilding];
         if (bt.era > era) { log(bt.name + ': vyžaduje éru ' + eras[bt.era]); return; }
         const cost = bt.cost;
-        if (resources.wood >= (cost.wood||0) && resources.stone >= (cost.stone||0)) {
-          resources.wood -= cost.wood||0; resources.stone -= cost.stone||0;
+        if (canPayCost(cost)) {
+          payCost(cost);
           buildings.push({ type: selectedBuilding, x, y, level: 1 });
           createBuilding(selectedBuilding, x, y, 1);
           clearNatureAt(x, y);
