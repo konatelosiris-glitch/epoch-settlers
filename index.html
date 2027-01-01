@@ -1441,6 +1441,44 @@ function setMode(m) {
 document.querySelectorAll('.mode-btn').forEach(btn => {
   btn.onclick = () => setMode(btn.dataset.mode);
 });
+// Kliknutie alebo ťuknutie na minimapu presunie kameru a zachová jej priblíženie aj otočenie.
+(() => {
+  const mm = document.getElementById('minimap');
+  mm.title = 'Klikni alebo ťukni na minimapu pre presun kamery';
+  mm.style.cursor = 'pointer';
+  mm.setAttribute('aria-label', 'Minimapa – presun kamery');
+  let pending = null;
+  const pointers = new Set();
+  mm.addEventListener('pointerdown', e => {
+    pointers.add(e.pointerId);
+    pending = (!resumePending && pointers.size === 1 && e.button === 0)
+      ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+  });
+  mm.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pending = null; });
+  window.addEventListener('pointerup', e => {
+    if (!pointers.delete(e.pointerId)) return;
+    const t = pending;
+    pending = null;
+    if (!t || t.id !== e.pointerId || resumePending) return;
+    if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 8) return;
+    const r = mm.getBoundingClientRect();
+    const cs = getComputedStyle(mm);
+    const bl = parseFloat(cs.borderLeftWidth) || 0, bt = parseFloat(cs.borderTopWidth) || 0;
+    const br = parseFloat(cs.borderRightWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
+    const left = r.left + bl, top = r.top + bt;
+    const width = r.width - bl - br, height = r.height - top + r.top - bb;
+    const u = (e.clientX - left) / width, v = (e.clientY - top) / height;
+    if (u < 0 || v < 0 || u > 1 || v > 1) return;
+    const x = Math.min(GRID - 1, Math.floor(u * GRID));
+    const y = Math.min(GRID - 1, Math.floor(v * GRID));
+    const target = new THREE.Vector3(x * TILE, 0, y * TILE);
+    camera.position.add(target.clone().sub(controls.target));
+    controls.target.copy(target);
+    controls.update();
+    e.stopPropagation();
+  });
+})();
+
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 // Act on a tap/click only (pointerup with little movement), so dragging/pinching the camera
