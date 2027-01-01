@@ -238,21 +238,21 @@ const textures = {
   townhall: makeTexture('#6d4c41', 'stone')
 };
 const buildingTypes = {
-  townhall: { name: "Radnica", cost: { wood: 20, stone: 15 }, prod: { belief: 2, science: 0.5, gold: 0.3 }, height: 2.8, tex: textures.townhall, era: 0 },
+  townhall: { name: "Radnica", cost: { wood: 20, stone: 15 }, prod: { belief: 2, science: 0.5, gold: 0.3 }, height: 2.8, tex: textures.townhall, era: 0, work: 'visit' },
   hut: { name: "Chata", cost: { wood: 6, stone: 3 }, prod: { food: 0.5 }, height: 1.2, tex: textures.wood, era: 0 },
-  farm: { name: "Farma", cost: { wood: 8, stone: 4 }, prod: { food: 2.5 }, height: 1.0, tex: textures.farm, era: 0 },
+  farm: { name: "Farma", cost: { wood: 8, stone: 4 }, prod: { food: 2.5 }, height: 1.0, tex: textures.farm, era: 0, work: true },
   house: { name: "Dom", cost: { wood: 10, stone: 6 }, prod: { pop: 2 }, height: 1.8, tex: textures.wood, era: 0 },
-  mine: { name: "Baňa", cost: { wood: 5, stone: 10 }, prod: { stone: 1.2, coal: 0.3 }, height: 1.4, tex: textures.mine, era: 0 },
-  well: { name: "Studňa", cost: { wood: 4, stone: 8 }, prod: { water: 2 }, height: 1.0, tex: textures.stone, era: 0 },
+  mine: { name: "Baňa", cost: { wood: 5, stone: 10 }, prod: { stone: 1.2, coal: 0.3 }, height: 1.4, tex: textures.mine, era: 0, work: true },
+  well: { name: "Studňa", cost: { wood: 4, stone: 8 }, prod: { water: 2 }, height: 1.0, tex: textures.stone, era: 0, work: 'visit' },
   lumberjack: { name: "Drevorubač", cost: { wood: 10, stone: 5 }, prod: { wood: 1.8 }, height: 1.5, tex: textures.wood, era: 0 },
   forester: { name: "Lesník", cost: { wood: 8, stone: 4 }, prod: {}, height: 1.4, tex: textures.wood, era: 0 },
-  bakery: { name: "Pekáreň", cost: { wood: 12, stone: 6 }, prod: { bread: 1.5 }, consume: { food: 1 }, height: 1.6, tex: textures.wood, era: 1 },
-  lumber: { name: "Drevár", cost: { wood: 10, stone: 4 }, prod: { planks: 1 }, consume: { wood: 1.5 }, height: 1.5, tex: textures.wood, era: 1 },
-  ironmine: { name: "Železná baňa", cost: { wood: 15, stone: 20 }, prod: { iron: 1, coal: 0.2 }, height: 1.5, tex: textures.ironmine, era: 1 },
-  smith: { name: "Kováč", cost: { wood: 8, stone: 12 }, prod: { tools: 0.8 }, consume: { iron: 0.5, coal: 0.3 }, height: 1.7, tex: textures.stone, era: 2 },
-  church: { name: "Kostol", cost: { wood: 15, stone: 12 }, prod: { belief: 1.5, science: 0.3 }, height: 2.5, tex: textures.stone, era: 1 },
-  storage: { name: "Sklad", cost: { wood: 8, stone: 8 }, prod: {}, height: 1.3, tex: textures.wood, era: 0 },
-  bridge: { name: "Most", cost: { wood: 8, stone: 6 }, prod: {}, height: 0.4, tex: textures.wood, era: 0 }
+  bakery: { name: "Pekáreň", cost: { wood: 12, stone: 6 }, prod: { bread: 1.5 }, consume: { food: 1 }, height: 1.6, tex: textures.wood, era: 1, work: true },
+  lumber: { name: "Drevár", cost: { wood: 10, stone: 4 }, prod: { planks: 1 }, consume: { wood: 1.5 }, height: 1.5, tex: textures.wood, era: 1, work: true },
+  ironmine: { name: "Železná baňa", cost: { wood: 15, stone: 20 }, prod: { iron: 1, coal: 0.2 }, height: 1.5, tex: textures.ironmine, era: 1, work: true },
+  smith: { name: "Kováč", cost: { wood: 8, stone: 12 }, prod: { tools: 0.8 }, consume: { iron: 0.5, coal: 0.3 }, height: 1.7, tex: textures.stone, era: 2, work: true },
+  church: { name: "Kostol", cost: { wood: 15, stone: 12 }, prod: { belief: 1.5, science: 0.3 }, height: 2.5, tex: textures.stone, era: 1, work: 'visit' },
+  storage: { name: "Sklad", cost: { wood: 8, stone: 8 }, prod: {}, height: 1.3, tex: textures.wood, era: 0, work: 'visit' },
+  bridge: { name: "Most", cost: { wood: 8, stone: 6 }, prod: {}, height: 0.4, tex: textures.wood, era: 0, style: false }
 };
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x64b5f6);
@@ -592,13 +592,29 @@ function findWork(s) {
       return;
     }
   }
-  const works = buildings.filter(b => ['farm','mine','ironmine','bakery','lumber','smith'].includes(b.type));
+  const works = buildings.filter(b => buildingWork(b.type) === true);
   if (works.length && Math.random() > 0.35) {
     const w = works[Math.floor(Math.random() * works.length)];
     s.path = findPath(s.x, s.y, w.x, w.y);
     s.targetX = w.x;
     s.targetY = w.y;
     s.job = 'work';
+    return;
+  }
+  // Časť osadníkov, ktorí by inak blúdili, navštívi ostatné budovy.
+  // Táto práca je iba vizuálna a nepridáva suroviny.
+  const visits = buildings.filter(b => buildingWork(b.type) === 'visit');
+  if (visits.length && Math.random() > 0.4) {
+    const v = visits[Math.floor(Math.random() * visits.length)];
+    // Osadník sa postaví pred budovu, aby v nej nezmizol.
+    let tx = v.x, ty = v.y;
+    const front = v.y + 0.65;
+    const frontKey = v.x + ',' + Math.round(front);
+    if (front <= GRID-1 && !riverTiles.has(frontKey) && !buildings.some(b => b !== v && b.x === v.x && b.y === Math.round(front))) ty = front;
+    s.path = findPath(s.x, s.y, tx, ty);
+    s.targetX = tx;
+    s.targetY = ty;
+    s.job = 'visit';
     return;
   }
   s.targetX = Math.max(0, Math.min(GRID-1, s.x + (Math.random()-0.5)*3));
@@ -664,7 +680,7 @@ function updateSettlers() {
       const dx = s.targetX - s.x;
       const dy = s.targetY - s.y;
       const dist = Math.sqrt(dx*dx + dy*dy);
-      const speed = (s.onRoad ? 0.04 : 0.02) * (s.job === 'chop' || s.job === 'work' || s.job === 'plant' ? 1.3 : 1) * speedMult;
+      const speed = (s.onRoad ? 0.04 : 0.02) * (s.job === 'chop' || s.job === 'work' || s.job === 'plant' || s.job === 'visit' ? 1.3 : 1) * speedMult;
       if (dist > 0.3) {
         s.x += (dx / dist) * speed * 5;
         s.y += (dy / dist) * speed * 5;
@@ -676,7 +692,7 @@ function updateSettlers() {
       const bob = Math.sin(animTime * 10 + s.animOffset) * 0.04;
       s.mesh.body.position.set(s.x*TILE, baseY + 0.3 + bob, s.y*TILE);
       s.mesh.head.position.set(s.x*TILE, baseY + 0.6 + bob, s.y*TILE);
-      if (s.job === 'chop' || s.job === 'work' || s.job === 'plant') {
+      if (s.job === 'chop' || s.job === 'work' || s.job === 'plant' || s.job === 'visit') {
         s.mesh.body.rotation.z = Math.sin(animTime * 15 + s.animOffset) * 0.15;
       } else {
         s.mesh.body.rotation.z = 0;
@@ -824,12 +840,151 @@ function showBuildingInfo(b) {
   clearTimeout(infoPanelTimer);
   infoPanelTimer = setTimeout(() => panel.style.display = 'none', 4000);
 }
+// Pomocné údaje budov: work: true = výrobné pracovisko, 'visit' = iba vizuálna práca,
+// false = osadníci sem za prácou nechodia. Nové výrobné budovy budúcich ér (od indexu 3)
+// sa stanú pracoviskami automaticky; vlastnosť work to môže prepísať.
+function buildingWork(type) {
+  const bt = buildingTypes[type];
+  if (!bt) return false;
+  if (bt.work !== undefined) return bt.work;
+  if (bt.era >= 3 && bt.prod && Object.entries(bt.prod).some(([k, v]) => k !== 'pop' && v > 0)) return true;
+  return false;
+}
+
+// Vizuálne štýly celej osady podľa aktuálnej éry (index = index v eras).
+// Nová éra doplní ďalší záznam. Vlastnosť style v buildingTypes môže určiť vlastný štýl budovy;
+// style: false zachová pôvodný vzhľad.
+// Vzhľad sa odvodzuje z uloženej éry, takže sa formát uloženia nemení.
+const ERA_BUILDING_STYLES = [
+  // 0 Pravek
+  null,
+  // 1 Doba kamenná: slamené strechy, kamenné základy a drevené stĺpy
+  {
+    roof: 0xc9a85c,
+    foundation: { color: 0x9e9e96, height: 0.2 },
+    door: 0x3b2619,
+    posts: 0x5d4037
+  },
+  // 2 Doba bronzová: bronzové strechy a ozdobné bronzové pásy
+  {
+    roof: 0xb87333,
+    foundation: { color: 0x8d816f, height: 0.24 },
+    door: 0x3b2619,
+    band: 0xe0ac55,
+    finial: 0xe0ac55,
+    chimney: 0x795548
+  }
+];
+
+function buildingEraStyle(bt) {
+  if (bt.style === false) return null;
+  if (bt.style) return bt.style;
+  for (let i = Math.min(era, ERA_BUILDING_STYLES.length - 1); i >= 0; i--) {
+    if (ERA_BUILDING_STYLES[i]) return ERA_BUILDING_STYLES[i];
+  }
+  return null;
+}
+
+function buildingEmitsSmoke(type, bt) {
+  return bt.smoke !== undefined ? bt.smoke : ['mine','ironmine','bakery','smith','lumber'].includes(type);
+}
+
+// Všetky ozdoby jednej budovy sú spojené do jednej siete, aby sa zachovalo FPS.
+function addBuildingEraDetails(group, type, bt, height, roof) {
+  const style = buildingEraStyle(bt);
+  if (!style) return;
+  if (style.roof !== undefined) roof.material.color.setHex(style.roof);
+  if (style.roofHeight !== undefined) {
+    const h = roof.geometry.parameters.height;
+    roof.position.y += h * (style.roofHeight - 1) / 2;
+    roof.scale.y = style.roofHeight;
+  }
+  const parts = [];
+  const box = (w, h, d, x, y, z, color) => parts.push({ shape: 'box', w, h, d, x, y, z, color });
+  const town = type === 'townhall';
+  const width = town ? TILE * 0.7 : TILE * 0.5;
+  const wall = town ? height * 0.45 : height;
+  const half = width / 2;
+
+  // Farma a most môžu použiť len farbu strechy; na farme nepridávame základy.
+  if (type !== 'farm') {
+    if (style.foundation) {
+      const f = style.foundation, fh = Math.min(f.height, wall * 0.3);
+      box(width + 0.12, fh, width + 0.12, 0, fh / 2, 0, f.color);
+    }
+    if (style.door !== undefined) {
+      const bottom = style.foundation ? Math.min(style.foundation.height, wall * 0.3) : 0;
+      const dh = Math.min(0.65, (wall - bottom) * 0.75);
+      box(0.28, dh, 0.035, 0, bottom + dh / 2, half + 0.012, style.door);
+    }
+    if (style.posts !== undefined) {
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        box(0.09, wall, 0.09, sx * half, wall / 2, sz * half, style.posts);
+      }
+    }
+    if (style.band !== undefined) {
+      box(width + 0.06, 0.09, width + 0.06, 0, wall - 0.08, 0, style.band);
+    }
+    if (style.windows !== undefined) {
+      const wy = wall * 0.55;
+      for (const sx of [-1, 1]) {
+        box(0.2, 0.22, 0.035, sx * width * 0.28, wy, half + 0.012, style.windows);
+        box(0.035, 0.22, 0.24, sx * (half + 0.012), wy, 0, style.windows);
+      }
+    }
+    if (style.columns !== undefined) {
+      for (const sx of [-1, 1]) {
+        parts.push({ shape: 'cylinder', w: 0.09, h: wall, d: 0.09, x: sx * (half + 0.12), y: wall / 2, z: half + 0.12, color: style.columns });
+      }
+    }
+    if (style.finial !== undefined && !town) {
+      const top = roof.position.y + roof.geometry.parameters.height * roof.scale.y / 2;
+      parts.push({ shape: 'cylinder', w: 0.07, h: 0.25, d: 0.07, x: 0, y: top + 0.06, z: 0, color: style.finial });
+    }
+    if (style.chimney !== undefined && buildingEmitsSmoke(type, bt)) {
+      box(0.22, 0.65, 0.22, 0.34, height + 0.12, -0.3, style.chimney);
+    }
+  }
+  if (!parts.length) return;
+
+  const positions = [], normals = [], colors = [];
+  parts.forEach(part => {
+    const g = part.shape === 'cylinder'
+      ? new THREE.CylinderGeometry(part.w, part.w, part.h, 6)
+      : new THREE.BoxGeometry(part.w, part.h, part.d);
+    g.translate(part.x, part.y, part.z);
+    const flat = g.index ? g.toNonIndexed() : g;
+    const pos = flat.attributes.position, nor = flat.attributes.normal;
+    const color = new THREE.Color(part.color);
+    for (let i = 0; i < pos.count; i++) {
+      positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      normals.push(nor.getX(i), nor.getY(i), nor.getZ(i));
+      colors.push(color.r, color.g, color.b);
+    }
+    if (flat !== g) flat.dispose();
+    g.dispose();
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const details = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  details.userData = { type: 'era-details' };
+  group.add(details);
+}
+
+function rebuildBuildings() {
+  clearGroup(buildingGroup);
+  buildings.forEach(b => createBuilding(b.type, b.x, b.y, b.level || 1));
+}
+
 function createBuilding(type, x, y, level = 1) {
   const bt = buildingTypes[type];
   const group = new THREE.Group();
   const height = bt.height * (1 + (level-1) * 0.25);
   const bodyMat = new THREE.MeshLambertMaterial({ map: bt.tex });
   const baseY = terrainHeights[y][x] * 0.5;
+  let roof;
   if (type === 'townhall') {
     const base = new THREE.Mesh(new THREE.BoxGeometry(TILE*0.7, height*0.45, TILE*0.7), bodyMat);
     base.position.y = height*0.22;
@@ -840,7 +995,7 @@ function createBuilding(type, x, y, level = 1) {
     const top = new THREE.Mesh(new THREE.BoxGeometry(TILE*0.3, height*0.2, TILE*0.3), bodyMat);
     top.position.y = height*0.85;
     group.add(top);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(TILE*0.25, height*0.25, 4), new THREE.MeshLambertMaterial({ color: 0x3e2723 }));
+    roof = new THREE.Mesh(new THREE.ConeGeometry(TILE*0.25, height*0.25, 4), new THREE.MeshLambertMaterial({ color: 0x3e2723 }));
     roof.position.y = height*1.05;
     roof.rotation.y = Math.PI / 4;
     group.add(roof);
@@ -852,12 +1007,12 @@ function createBuilding(type, x, y, level = 1) {
     const body = new THREE.Mesh(new THREE.BoxGeometry(TILE*0.5, height, TILE*0.5), bodyMat);
     body.position.y = height / 2;
     group.add(body);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(TILE*0.35, height * 0.35, 4), new THREE.MeshLambertMaterial({ color: 0x3e2723 }));
+    roof = new THREE.Mesh(new THREE.ConeGeometry(TILE*0.35, height * 0.35, 4), new THREE.MeshLambertMaterial({ color: 0x3e2723 }));
     roof.position.y = height + 0.08;
     roof.rotation.y = Math.PI / 4;
     group.add(roof);
   }
-  if (['mine','ironmine','bakery','smith','lumber'].includes(type)) {
+  if (buildingEmitsSmoke(type, bt)) {
     const smoke = new THREE.Mesh(new THREE.SphereGeometry(0.1, 4, 3), new THREE.MeshLambertMaterial({ color: 0xaaaaaa, transparent: true, opacity: 0.6 }));
     smoke.position.y = height + 0.4;
     smoke.userData = { type: 'smoke', offset: Math.random() * Math.PI * 2 };
@@ -869,6 +1024,7 @@ function createBuilding(type, x, y, level = 1) {
     crop.userData = { type: 'crop' };
     group.add(crop);
   }
+  addBuildingEraDetails(group, type, bt, height, roof);
   group.position.set(x*TILE, baseY, y*TILE);
   group.userData = { type, x, y, level };
   buildingGroup.add(group);
@@ -981,8 +1137,7 @@ function showUpgradeMenu(building) {
       resources.wood -= costWood;
       resources.stone -= costStone;
       building.level = level + 1;
-      clearGroup(buildingGroup);
-      buildings.forEach(b => createBuilding(b.type, b.x, b.y, b.level || 1));
+      rebuildBuildings();
       log('Radnica vylepšená na úroveň ' + building.level + '!');
       playSound(660, 0.2);
       updateUI();
@@ -1086,8 +1241,7 @@ function loadGame(slot, offeredRaw) {
     weather = data.weather || 'clear';
     dayTime = data.dayTime || 0;
     quests = data.quests || quests;
-    clearGroup(buildingGroup);
-    buildings.forEach(b => createBuilding(b.type, b.x, b.y, b.level || 1));
+    rebuildBuildings();
     createTerrain();
     createRoads();
     if (!restoreNature(data)) addNature(); // old saves without tree data: regenerate forest
@@ -1490,7 +1644,7 @@ setInterval(() => {
     if (settlers.length > Math.min(resources.pop, isMobile ? 5 : 10)) spawnSettlers(true);
   }
   if (resources.pop > stats.maxPop) stats.maxPop = resources.pop;
-  if (era < eras.length - 1 && eraReqMet(era)) { era++; updateBuildMenu(); log('Nová éra: ' + eras[era] + '!'); playSound(600 + era * 100, 0.3 + era * 0.05); }
+  if (era < eras.length - 1 && eraReqMet(era)) { era++; rebuildBuildings(); updateBuildMenu(); log('Nová éra: ' + eras[era] + '!'); playSound(600 + era * 100, 0.3 + era * 0.05); }
   resources.happiness = Math.max(10, Math.min(100, resources.happiness));
   dayTime = (dayTime + 1) % 120;
   const wt2 = weatherTypes[weather];
